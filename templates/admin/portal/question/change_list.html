@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+{% block object-tools-items %}
+<li><a href="{% url 'admin:portal_question_bulk_import' %}" class="addlink">ورود انبوه از Excel / CSV</a></li>
+{{ block.super }}
+{% endblock %}

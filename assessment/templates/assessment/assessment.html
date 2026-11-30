@@ -1,0 +1,47 @@
+{% extends "portal/base.html" %}
+{% load static %}
+{% block title %}سنجش اولیه | تکنیکال{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'assessment/css/assessment.css' %}">{% endblock %}
+{% block content %}
+<main class="assessment-page">
+    {% if not track %}
+    <section class="assessment-track-picker">
+        <div class="assessment-kicker">قدم اول مسیر تو</div>
+        <h1>برای کدام آزمون آماده می‌شوی؟</h1>
+        <p>مسیرت را انتخاب کن تا نقشه ۲۵ مرحله‌ای سنجش اولیه را ببینی.</p>
+        <div class="assessment-track-list">
+            {% for item in tracks %}
+            <a class="assessment-track-card" href="{% url 'assessment_track' item.code %}">
+                <span class="assessment-track-icon">✳</span>
+                <span><b>{{ item.title }}</b><small>{{ item.subtitle|default:"۲۵ ایستگاه برای شناخت بهتر سطح فعلی تو" }}</small></span><i>←</i>
+            </a>
+            {% empty %}<p class="assessment-empty">فعلاً مسیری برای آزمون تعریف نشده است.</p>{% endfor %}
+        </div>
+    </section>
+    {% else %}
+    <section class="assessment-shell">
+        <div class="assessment-intro">
+            <a class="assessment-back" href="{% url 'home' %}">← صفحه اصلی</a>
+            <div class="assessment-kicker">سنجش اولیه · {{ track.title }}</div>
+            <h1>هر قدم، یک <em>کشف تازه</em></h1>
+            <p>یک ایستگاه را انتخاب کن؛ سه سؤال کوتاه پاسخ بده و برای ادامه، مستقیم به مرحله بعد برو.</p>
+            <div class="assessment-facts"><span>◷ حدود ۷ دقیقه</span><span>✦ ۳ سؤال در هر آزمون</span><span>♧ کاملاً رایگان</span></div>
+            <div class="assessment-start-row"><a class="assessment-start" href="#assessment-map">شروع آزمون ↓</a></div>
+        </div>
+        <div class="assessment-map-wrap" id="assessment-map">
+            <div class="map-heading"><div><span class="assessment-kicker">نقشه مسیر</span><h2>۲۵ ایستگاه سنجش</h2></div><div class="map-counter"><b>{{ available_count|stringformat:"02d" }}</b><span>از ۲۵ آزمون آماده</span></div></div>
+            <div class="assessment-map" aria-label="۲۵ ایستگاه آزمون">
+                {% for card in cards %}
+                    {% if card.available %}
+                    <form method="post" action="{% url 'assessment_start' track.code card.exam.slug %}" class="station-form">
+                        {% csrf_token %}<button class="station" type="submit" aria-label="شروع آزمون شماره {{ forloop.counter }}" title="{{ card.exam.title }}">{{ forloop.counter|stringformat:"02d" }} <span>✦</span></button>
+                    </form>
+                    {% else %}<div class="station station-locked" aria-label="ایستگاه {{ forloop.counter }} هنوز آماده نیست">{{ forloop.counter|stringformat:"02d" }}</div>{% endif %}
+                {% endfor %}
+            </div>
+            {% if available_count == 0 %}<div class="assessment-notice">آزمون‌های این مسیر هنوز آماده نشده‌اند.</div>{% endif %}
+        </div>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}

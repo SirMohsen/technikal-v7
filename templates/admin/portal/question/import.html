@@ -1,0 +1,61 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.bulk-wrap{max-width:980px;margin:18px auto;padding:0 12px;direction:rtl}.bulk-card{background:var(--body-bg,#fff);border:1px solid var(--border-color,#ddd);border-radius:12px;padding:22px;margin:16px 0}.bulk-card h2{margin-top:0}.bulk-help{line-height:2;color:var(--body-quiet-color,#666)}.bulk-form{display:grid;gap:14px}.bulk-form input[type=file]{max-width:100%;padding:12px;border:1px solid var(--border-color,#ccc);border-radius:8px}.bulk-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.bulk-errors{max-height:420px;overflow:auto;line-height:2;color:#a12626}.bulk-table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}.bulk-table th,.bulk-table td{padding:8px;border:1px solid var(--border-color,#ddd);white-space:nowrap}@media(max-width:600px){.bulk-card{padding:15px}.bulk-actions>*{width:100%;text-align:center}.bulk-form input[type=file]{width:100%}}
+</style>{% endblock %}
+{% block content %}
+<div class="bulk-wrap">
+  <div class="bulk-card">
+    <h2>ورود گروهی سؤالات از Excel</h2>
+    <p class="bulk-help">
+      فایل Excel با ساختار زیر را انتخاب کنید. هر ردیف یک سؤال است.
+      سؤالات در <strong>بانک عمومی سؤالات</strong> ذخیره می‌شوند و بر اساس
+      <strong>نام مبحث</strong> و فایل <strong>منابع آزمون</strong> به‌صورت خودکار
+      به آزمون‌های <strong>اجرا</strong>، <strong>نظارت</strong> و
+      <strong>سنجش اولیه (مرحله صفر)</strong> متصل می‌گردند.
+      در صورت وجود حتی یک خطا، هیچ‌کدام از سؤال‌های آن فایل ثبت نمی‌شوند.
+    </p>
+    <div class="bulk-actions">
+      <a class="button" href="{% url 'admin:portal_question_import_template' %}">دانلود فایل نمونه Excel</a>
+      <a class="button" href="{% url 'admin:portal_question_changelist' %}">بازگشت به بانک سؤالات</a>
+    </div>
+  </div>
+  <div class="bulk-card">
+    <h2>بارگذاری فایل Excel</h2>
+    <form method="post" enctype="multipart/form-data" class="bulk-form">{% csrf_token %}
+      <label for="question_file">فایل Excel سوالات</label>
+      <input id="question_file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+      <p class="bulk-help">حداکثر حجم فایل: ۱۰ مگابایت · حداکثر تعداد: ۱۰٬۰۰۰ سؤال · فایل‌های دارای فرمول یا پیوند خارجی پذیرفته نمی‌شوند.</p>
+      <div><button type="submit" class="default">بررسی و ثبت سؤالات</button></div>
+    </form>
+  </div>
+  {% if errors %}
+  <div class="bulk-card">
+    <h2>خطاها ({{ error_count }} مورد) — {{ valid_count }} ردیف معتبر</h2>
+    <div class="bulk-errors">
+      <ul>
+        {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  <div class="bulk-card">
+    <h2>ساختار فایل اکسل ورودی</h2>
+    <table class="bulk-table"><thead><tr><th>نام ستون</th><th>توضیح</th></tr></thead><tbody>
+      <tr><td><code>ای دی مبحث</code></td><td>یک عدد/شناسه یکتا برای مبحث. مبنای بانک سؤالات است.</td></tr>
+      <tr><td><code>نام مبحث</code></td><td>عنوان مبحث (متنی) — برای اتصال به منابع آزمون استفاده می‌شود</td></tr>
+      <tr><td><code>شماره فصل</code></td><td>شماره فصل به‌صورت متنی</td></tr>
+      <tr><td><code>شماره بند</code></td><td>شماره بند به‌صورت متنی</td></tr>
+      <tr><td><code>سوال</code></td><td>متن سؤال</td></tr>
+      <tr><td><code>جواب1</code> تا <code>جواب4</code></td><td>متن چهار گزینه</td></tr>
+      <tr><td><code>جواب صحیح</code></td><td>۱، ۲، ۳، ۴ یا A، B، C، D</td></tr>
+      <tr><td><code>پاسخ تشریحی</code></td><td>توضیح تشریحی پاسخ (اختیاری)</td></tr>
+    </tbody></table>
+    <p class="bulk-help">
+      ردیف اول فایل باید عنوان ستون‌ها باشد. سؤال تکراری در همان مبحث پذیرفته نمی‌شود.
+      ابتدا منابع آزمون را از بخش «منابع آزمون (مباحث)» وارد کنید تا اتصال خودکار انجام شود.
+    </p>
+  </div>
+</div>
+{% endblock %}

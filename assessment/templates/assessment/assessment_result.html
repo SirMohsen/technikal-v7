@@ -1,0 +1,21 @@
+{% extends "portal/base.html" %}
+{% load static %}
+{% block title %}نتیجه سنجش اولیه | تکنیکال{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'assessment/css/assessment.css' %}">{% endblock %}
+{% block content %}
+<main class="assessment-page assessment-result-page">
+    <section class="assessment-result-card">
+        <div class="result-orbit">✦</div><div class="assessment-kicker">ایستگاه {{ attempt.exam.title }}</div>
+        <h1>یک قدم دیگر به شناخت خودت نزدیک شدی</h1>
+        <div class="assessment-score">{{ attempt.score_percent|floatformat:0 }}<small>٪</small></div>
+        <p>پاسخ درست · {{ attempt.correct_count }} از ۳ سؤال</p>
+        <div class="assessment-result-actions">
+            {% if next_exam %}
+            <form method="post" action="{% url 'assessment_start' track.code next_exam.slug %}">{% csrf_token %}<button class="assessment-start" type="submit">رفتن به آزمون بعدی ←</button></form>
+            <small>آماده‌ای؟ آزمون بعدی هم سه سؤال کوتاه دارد.</small>
+            {% else %}<a class="assessment-start" href="{% url 'assessment_track' track.code %}">بازگشت به نقشه آزمون‌ها ←</a><small>همه آزمون‌های آماده این مسیر را گذراندی.</small>{% endif %}
+            <a class="assessment-result-link" href="{% url 'result' attempt.pk %}">مشاهده پاسخ‌ها و توضیحات</a>
+        </div>
+    </section>
+</main>
+{% endblock %}

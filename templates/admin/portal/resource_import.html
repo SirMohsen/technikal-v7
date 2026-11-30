@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block content %}
+<div id="content-main">
+  <h1>{{ title }}</h1>
+  <p>
+    فایل اکسل منابع آزمون را بارگذاری کنید.
+    ستون‌های مورد انتظار: <strong>نام مبحث</strong> | <strong>آزمون اجرا</strong> | <strong>آزمون نظارت</strong>
+    (مقادیر بله / خیر).
+  </p>
+  <p>
+    <a href="{% url 'admin:portal_examtopicresource_template' %}">دانلود فایل نمونه منابع آزمون</a>
+  </p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div>
+      <label for="id_file">فایل Excel:</label>
+      <input type="file" name="file" id="id_file" accept=".xlsx,.xls,.csv" required>
+    </div>
+    <br>
+    <input type="submit" value="ورود و ذخیره منابع" class="default">
+    <a href="{% url 'admin:portal_examtopicresource_changelist' %}" class="button">انصراف</a>
+  </form>
+  <hr>
+  <p class="help">
+    پس از ذخیره، سؤالات بانک که نام مبحث آن‌ها با منابع مطابقت داشته باشد
+    به‌صورت خودکار به آزمون‌های <strong>اجرا</strong>، <strong>نظارت</strong> و
+    <strong>سنجش اولیه (مرحله صفر)</strong> متصل می‌شوند.
+  </p>
+</div>
+{% endblock %}

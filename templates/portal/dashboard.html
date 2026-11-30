@@ -1,0 +1,71 @@
+{% extends "portal/base.html" %}{% block title %}داشبورد و کارنامه{% endblock %}{% block content %}
+<main class="wrap inner">
+    <div class="welcome">
+        <div><span class="eyebrow">فضای شخصی تو</span>
+            <h1>سلام {{ user.username }}، آماده پیشرفتی؟</h1>
+            <p>با هر آزمون، تصویر دقیق‌تری از وضعیتت می‌سازیم — کارنامه‌ات بر اساس مبحث، فصل و بند به‌روز می‌شود.</p></div>
+        <a class="btn primary" href="{% url 'home' %}#tracks">شروع آزمون جدید</a></div>
+    <div class="stats">
+        <article><small>آزمون‌های تکمیل‌شده</small><strong>{{ total }}</strong><span>تعداد آزمون‌های ثبت‌شده</span>
+        </article>
+        <article><small>میانگین پاسخ صحیح</small><strong>{{ average|floatformat:0 }}٪</strong><span>بر اساس آزمون‌های تکمیل‌شده</span>
+        </article>
+        <article><small>آزمون‌های فعال</small><strong>{{ active_count }}</strong><span>در حال انجام</span></article>
+    </div>
+    <div class="dash-grid">
+        <section class="panel">
+            <div class="section-head">
+                <div><span class="eyebrow">کارنامه</span>
+                    <h2>عملکرد بر اساس مبحث</h2></div>
+            </div>
+            {% if transcript %}
+            <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:0.95rem">
+                <thead>
+                <tr style="text-align:right;border-bottom:1px solid #e5e7eb">
+                    <th style="padding:8px">نام مبحث</th>
+                    <th style="padding:8px">فصل</th>
+                    <th style="padding:8px">بند</th>
+                    <th style="padding:8px">صحیح</th>
+                    <th style="padding:8px">نادرست</th>
+                    <th style="padding:8px">بی‌پاسخ</th>
+                    <th style="padding:8px">درصد</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for row in transcript %}
+                <tr style="border-bottom:1px solid #f3f4f6">
+                    <td style="padding:8px"><b>{{ row.title }}</b><br><small class="muted">ای‌دی: {{ row.external_id }}</small></td>
+                    <td style="padding:8px">{{ row.chapter }}</td>
+                    <td style="padding:8px">{{ row.section }}</td>
+                    <td style="padding:8px">{{ row.correct }}</td>
+                    <td style="padding:8px">{{ row.wrong }}</td>
+                    <td style="padding:8px">{{ row.blank }}</td>
+                    <td style="padding:8px"><strong>{{ row.percent|floatformat:0 }}٪</strong></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% else %}
+            <p class="muted">هنوز پاسخی ثبت نشده تا کارنامه مبحثی ساخته شود. یک آزمون بده تا اینجا پر شود.</p>
+            {% endif %}
+        </section>
+        <section class="panel">
+            <div class="section-head">
+                <div><span class="eyebrow">تاریخچه</span>
+                    <h2>آخرین آزمون‌ها</h2></div>
+            </div>
+            {% for a in recent %}
+            <div class="history">
+                <div><b>{{ a.exam.title }}</b><small>{{ a.exam.track.title }} · {{ a.started_at|date:"Y/m/d" }}</small>
+                </div>
+                <strong>{{ a.score_percent|floatformat:0 }}٪</strong><a href="{% url 'result' a.pk %}">مشاهده</a></div>
+            {% empty %}<p class="muted">هنوز آزمونی ثبت نکرده‌ای. با یک آزمون رایگان شروع کن.</p>{% endfor %}
+        </section>
+        <section class="panel coach"><span class="coach-icon">✦</span><span class="eyebrow">قدم بعدی</span>
+            <h2>پروفایل مطالعاتی‌ات را کامل کن</h2>
+            <p>زمان آزاد و شرایط مطالعه‌ات را ثبت کن تا در نسخه‌های بعدی برنامه پیشنهادی دقیق‌تری دریافت کنی.</p><a
+                    class="btn outline block" href="{% url 'profile' %}">تنظیم برنامه مطالعاتی</a></section>
+    </div>
+</main>{% endblock %}

@@ -1,0 +1,247 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+
+.assessment-page {
+    --a-ink: #19233e;
+    --a-muted: #768098;
+    --a-violet: #715cf4;
+    min-height: 70vh;
+    padding: 54px 24px 80px;
+    background: radial-gradient(ellipse at 82% 15%, #eeeaff 0, transparent 35%), #f8f9ff;
+    color: var(--a-ink);
+    font-family: Vazirmatn, sans-serif
+}
+
+.assessment-shell {
+    max-width: 1180px;
+    margin: auto;
+    display: grid;
+    grid-template-columns:.82fr 1.18fr;
+    gap: 40px;
+    align-items: center
+}
+
+.assessment-intro {
+    padding: 10px 0
+}
+
+.assessment-back {
+    font-size: 12px;
+    color: var(--a-muted)
+}
+
+.assessment-kicker {
+    display: block;
+    color: #7561e8;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .03em
+}
+
+.assessment-intro h1, .assessment-track-picker h1, .assessment-result-card h1 {
+    font-size: clamp(30px, 4vw, 48px);
+    line-height: 1.35
+}
+
+.assessment-intro h1 em {
+    color: var(--a-violet);
+    font-style: normal
+}
+
+.assessment-intro p, .assessment-track-picker > p {
+    color: var(--a-muted);
+    line-height: 2
+}
+
+.assessment-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 24px 0;
+    color: var(--a-muted);
+    font-size: 12px
+}
+
+.assessment-start, .station {
+    border: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #7965f5, #4c9bdc);
+    color: white;
+    padding: 13px 20px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block
+}
+
+.assessment-map-wrap, .assessment-track-picker, .assessment-result-card {
+    max-width: 900px;
+    margin: auto;
+    padding: 30px;
+    border: 1px solid #e8e9f4;
+    border-radius: 26px;
+    background: #fff;
+    box-shadow: 0 20px 70px #26346b12
+}
+
+.assessment-track-picker {
+    max-width: 760px
+}
+
+.assessment-track-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 24px
+}
+
+.assessment-track-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 17px;
+    border-radius: 16px;
+    background: #f7f7ff;
+    color: var(--a-ink);
+    text-decoration: none
+}
+
+.assessment-track-card small {
+    display: block;
+    color: var(--a-muted);
+    margin-top: 5px
+}
+
+.assessment-track-icon {
+    font-size: 24px;
+    color: var(--a-violet)
+}
+
+.assessment-track-card i {
+    margin-inline-start: auto
+}
+
+.map-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between
+}
+
+.map-heading h2 {
+    margin: .4em 0
+}
+
+.map-counter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--a-muted);
+    font-size: 12px
+}
+
+.map-counter b {
+    font-size: 28px;
+    color: var(--a-violet)
+}
+
+.assessment-map {
+    display: grid;
+    grid-template-columns:repeat(5, minmax(45px, 1fr));
+    gap: 13px;
+    margin: 24px 0
+}
+
+.station-form {
+    margin: 0
+}
+
+.station {
+    width: 100%;
+    min-height: 55px;
+    padding: 8px
+}
+
+.station span {
+    margin-inline-start: 5px
+}
+
+.station-locked {
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: #f0f1f7;
+    color: #a6aabd
+}
+
+.assessment-notice {
+    padding: 15px;
+    border-radius: 12px;
+    background: #fff8e9;
+    color: #8a6923
+}
+
+.assessment-result-card {
+    text-align: center;
+    max-width: 650px
+}
+
+.assessment-score {
+    font-size: 64px;
+    color: var(--a-violet);
+    font-weight: 800
+}
+
+.assessment-score small {
+    font-size: 24px
+}
+
+.assessment-result-actions {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    margin-top: 24px
+}
+
+.assessment-result-link {
+    color: var(--a-violet)
+}
+
+@media (max-width: 900px) {
+    .assessment-shell {
+        grid-template-columns:1fr;
+        gap: 25px
+    }
+
+    .assessment-intro {
+        text-align: center
+    }
+
+    .assessment-facts {
+        justify-content: center
+    }
+}
+
+@media (max-width: 560px) {
+    .assessment-page {
+        padding: 27px 13px 48px
+    }
+
+    .assessment-map-wrap, .assessment-track-picker, .assessment-result-card {
+        padding: 20px
+    }
+
+    .assessment-map {
+        gap: 8px
+    }
+
+    .station {
+        min-height: 45px;
+        padding: 6px;
+        font-size: 12px
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .station, .assessment-start, .assessment-track-card {
+        transition: none
+    }
+}
