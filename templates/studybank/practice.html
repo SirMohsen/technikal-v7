@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}
+{% block title %}تمرین {{ topic.title }} - فصل {{ chapter }} | تکنیکال{% endblock %}
+{% block content %}
+<main class="wrap inner pathway-page">
+    <div class="crumb"><a href="{% url 'studybank:topics' %}">مطالعه و تمرین</a> / {{ topic.title }} / فصل {{ chapter }}</div>
+    <section class="track-hero pathway-hero"><span class="eyebrow">تمرین فصل</span><h1>{{ topic.title }} ـ فصل {{ chapter }}</h1><p>سؤالات این بخش از بانک مستقل مطالعه و تمرین خوانده می‌شوند.</p></section>
+    {% for question in questions %}
+    <article class="path-exam" style="display:block;margin-bottom:1rem">
+        <h3>سؤال {{ forloop.counter }}</h3><p>{{ question.text|linebreaksbr }}</p>
+        <ol>{% for choice in question.choices.all %}<li>{{ choice.label }}. {{ choice.text }}</li>{% endfor %}</ol>
+        {% if question.explanation %}<details><summary>نمایش پاسخ تشریحی</summary><p>{{ question.explanation|linebreaksbr }}</p></details>{% endif %}
+    </article>
+    {% empty %}<div class="stage-empty">برای این فصل سؤال فعالی ثبت نشده است.</div>{% endfor %}
+</main>
+{% endblock %}
