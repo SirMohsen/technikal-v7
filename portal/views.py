@@ -9,6 +9,7 @@ from django.db import transaction
 from django.http import JsonResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import *
@@ -242,6 +243,9 @@ def register(request):
         StudyProfile.objects.get_or_create(user=user); # پروفایل مطالعاتی بساز
         login(request, user);  # لاگین کن
         claim_guest_attempts(request, user);  # آزمون‌های مهمان رو وصل کن
+        next_url = request.POST.get("next") or request.GET.get("next")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
         return redirect("dashboard")
     return render(request, "portal/auth.html", {"form": form, "heading": "ساخت حساب کاربری", "register_mode": True})
 
@@ -253,7 +257,10 @@ def login_view(request):
     if request.method == "POST" and form.is_valid():
         login(request, form.get_user());  # کاربر رو لاگین کن
         claim_guest_attempts(request, form.get_user()); # آزمون‌های مهمان رو وصل کن
-        return redirect(request.GET.get("next") or "dashboard")
+        next_url = request.POST.get("next") or request.GET.get("next")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
+        return redirect("dashboard")
     return render(request, "portal/auth.html", {"form": form, "heading": "ورود به حساب", "register_mode": False})
 
 
