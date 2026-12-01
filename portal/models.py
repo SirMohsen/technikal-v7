@@ -89,6 +89,7 @@ class Question(models.Model):
     )
 
     text = models.TextField()
+    chapter_number = models.CharField(max_length=50, blank=True, db_index=True, help_text="شماره فصل از فایل بانک سؤالات")
     explanation = models.TextField(blank=True)
     source_title = models.CharField(max_length=220, blank=True)
 
@@ -188,7 +189,8 @@ class Exam(models.Model):
     slug = models.SlugField(max_length=230, unique=True)
     description = models.TextField(blank=True);
     mode = models.CharField(max_length=20, choices=MODES, default="timed")
-    duration_minutes = models.PositiveIntegerField(default=60);
+    duration_minutes = models.PositiveIntegerField(default=60)
+    seconds_per_question = models.PositiveSmallIntegerField(default=0, help_text="اگر صفر باشد زمان از duration_minutes خوانده می‌شود؛ در غیر این صورت زمان هر سؤال به ثانیه است.");
     question_limit = models.PositiveIntegerField(default=5)
     is_free = models.BooleanField(default=False);
     guest_allowed = models.BooleanField(default=False)
@@ -363,3 +365,77 @@ class ExamTopicResource(models.Model):
 
     def __str__(self):
         return f"{self.topic_name} ({self.get_resource_type_display() or '—'})"
+
+
+
+class StudyQuestion(models.Model):
+    """جداول مستقل بانک تمرین مرحله اول؛ جدا از بانک سؤال‌های آزمون‌های اصلی."""
+    topic_name = models.CharField(max_length=180, db_index=True)
+    topic_external_id = models.CharField(max_length=64, blank=True, db_index=True)
+    chapter_number = models.CharField(max_length=50, blank=True, db_index=True)
+    text = models.TextField()
+    explanation = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["topic_name", "chapter_number", "pk"]
+        indexes = [models.Index(fields=["topic_name", "is_active"])]
+
+    def __str__(self):
+        return f"تمرین: {self.topic_name} - {self.pk}"
+
+
+class StudyChoice(models.Model):
+    question = models.ForeignKey(StudyQuestion, on_delete=models.CASCADE, related_name="choices")
+    label = models.CharField(max_length=1, choices=[(x, x) for x in "ABCD"])
+    text = models.TextField()
+    is_correct = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["label"]
+        constraints = [models.UniqueConstraint(fields=["question", "label"], name="uniq_study_choice_label")]
+
+    def __str__(self):
+        return f"{self.label}: {self.text[:50]}"
+
+
+class StudyPracticeAttempt(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_practice_attempts")
+    question = models.ForeignKey(StudyQuestion, on_delete=models.PROTECT, related_name="practice_attempts")
+    selected_choice = models.ForeignKey(StudyChoice, null=True, blank=True, on_delete=models.SET_NULL)
+    is_correct = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "created_at"])]
+
+
+class ExamCreditWallet(models.Model):
+    """اعتبار آزمون کاربر؛ فقط هنگام شروع آزمون مصرف می‌شود."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="exam_credit_wallet")
+    balance = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user}: {self.balance} اعتبار"
+
+
+class ExamCreditTransaction(models.Model):
+    KIND_CHOICES = [
+        ("purchase", "خرید/شارژ اعتبار"),
+        ("consume", "مصرف اعتبار آزمون"),
+        ("refund", "بازگشت اعتبار"),
+        ("admin", "اصلاح مدیریتی"),
+    ]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="exam_credit_transactions")
+    amount = models.IntegerField(help_text="شارژ مثبت و مصرف منفی")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    description = models.CharField(max_length=250, blank=True)
+    exam = models.ForeignKey(Exam, null=True, blank=True, on_delete=models.SET_NULL, related_name="credit_transactions")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "created_at"])]
