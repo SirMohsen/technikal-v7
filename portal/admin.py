@@ -87,6 +87,8 @@ class QuestionAdmin(admin.ModelAdmin):
                     | Q(topic__slug__icontains=term)
                     | Q(topic__external_id__icontains=term)
                     | Q(topic__title__icontains=term)
+                    | Q(chapter_number__icontains=term)
+                    | Q(section_number__icontains=term)
                     | Q(_tags_search_text__icontains=term)
                 )
         return queryset, False
@@ -270,7 +272,7 @@ admin.site.register(StudyProfile)
 @admin.register(ExamTopicResource)
 class ExamTopicResourceAdmin(admin.ModelAdmin):
     change_list_template = "admin/portal/examtopicresource/change_list.html"
-    list_display = ("topic_name", "for_execution", "for_supervision", "resource_type", "is_active", "updated_at")
+    list_display = ("topic_name", "for_execution", "for_supervision", "question_percentage", "resource_type", "is_active", "updated_at")
     list_filter = ("resource_type", "for_execution", "for_supervision", "is_active")
     search_fields = ("topic_name",)
     list_editable = ("for_execution", "for_supervision", "is_active")
