@@ -85,8 +85,13 @@ def track(request, track_code):
     for stage in stages:
         exams = []
         stage_unlocked = stage_is_unlocked(request.user, stage) # آیا این مرحله باز است؟
-        for exam in stage.exams.filter(is_published=True).select_related("topic", "prerequisite_exam").order_by(
-                "display_order", "id"):
+        stage_exam_queryset = stage.exams.filter(is_published=True).select_related("topic", "prerequisite_exam").order_by(
+            "display_order", "id"
+        )
+        # Stage 1 is served only from the isolated studybank database.
+        if stage.number == 1:
+            stage_exam_queryset = stage_exam_queryset.none()
+        for exam in stage_exam_queryset:
             allowed, reason = exam_access(request.user, exam) # آیا این آزمون رو می‌تونه بده؟
             progress = progress_map.get(exam.pk)
             # اگر مجاز است و هنوز رکورد پیشرفت ندارد → بساز
