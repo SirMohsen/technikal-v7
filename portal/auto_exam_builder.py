@@ -103,7 +103,7 @@ def build_auto_exam(track, kind, topic=None, chapter=""):
             access_type="free", title=title_base, slug=slug,
             description=("تولید خودکار از بانک سؤالات بر اساس منابع آزمون."),
             mode="comprehensive" if kind == "comprehensive" else "topic",
-            duration_minutes=duration, question_limit=len(questions),
+            duration_minutes=duration, duration_seconds=(9000 if kind == "comprehensive" else 0), question_limit=len(questions),
             is_free=True, guest_allowed=False, is_published=True,
             published_at=timezone.now(),
         )
