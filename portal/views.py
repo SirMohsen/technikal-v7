@@ -143,7 +143,7 @@ def track(request, track_code):
             answer = answer_map.get((link.attempt_id, link.question_id))
             if answer and answer.selected_choice_id and answer.selected_choice.is_correct:
                 bucket["correct"] += 1
-        for topic in item.topics.filter(is_active=True).order_by("order", "title"):
+        for topic in eligible_bank_topics(item):
             data = totals.get(topic.pk)
             if not data or not data["total"]:
                 continue
@@ -308,8 +308,8 @@ def dashboard(request):
         if key not in topic_stats:
             topic_stats[key] = {
                 "title": topic.title,
-                "chapter": topic.chapter_number or "—",
-                "section": topic.section_number or "—",
+                "chapter": ans.question.chapter_number or "—",
+                "section": ans.question.section_number or "—",
                 "external_id": topic.external_id or "—",
                 "correct": 0,
                 "wrong": 0,
@@ -598,8 +598,8 @@ def result(request, attempt_id):
             "selected": selected,
             "is_correct": bool(selected and selected.is_correct),
             "topic_title": topic.title if topic else "—",
-            "chapter": (topic.chapter_number if topic else "") or "—",
-            "section": (topic.section_number if topic else "") or "—",
+            "chapter": q.chapter_number or "—",
+            "section": q.section_number or "—",
             "external_id": (topic.external_id if topic else "") or "—",
         })
     return render(request, "portal/result.html", {"attempt": a, "review": review})
