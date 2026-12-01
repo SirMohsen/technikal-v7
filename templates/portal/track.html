@@ -111,10 +111,8 @@
                 </article>
                 {% endfor %}
             </div>
-            {% else %}
-            <div class="stage-empty">هنوز آزمونی برای این مرحله منتشر نشده است. آزمون‌ها پس از تعریف در پنل مدیریت اینجا
-                نمایش داده می‌شوند.
-            </div>
+            {% elif item.stage.number != 1 %}
+            <div class="stage-empty">هنوز آزمونی برای این مرحله ساخته نشده است. از ابزار تولید خودکار همین مرحله استفاده کن.</div>
             {% endif %}
 
             {% if item.stage.number == 1 %}
@@ -132,15 +130,41 @@
             </div>
             {% elif item.stage.number == 2 %}
             <div class="stage-tools">
-                <div><b>آزمون بر اساس
-                    سرفصل</b><span>آزمون‌های این مرحله بر اساس سرفصل‌های تعریف‌شده برگزار می‌شوند.</span></div>
+                <div><b>آزمون بر اساس سرفصل</b><span>مبحث و شماره فصل را انتخاب کن تا سؤال‌ها به‌صورت خودکار از ستون chapter بانک سؤال استخراج شوند.</span></div>
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'build_auto_exam' track.code 'chapter' %}">
+                    {% csrf_token %}
+                    <label>مبحث</label>
+                    <select name="topic_id" required>
+                        <option value="">انتخاب مبحث</option>
+                        {% for topic in builder_topics %}<option value="{{ topic.id }}">{{ topic.title }}</option>{% endfor %}
+                    </select>
+                    <label>شماره فصل (chapter)</label>
+                    <input type="text" name="chapter_number" required placeholder="مثلاً ۱ یا ۲">
+                    <button class="btn primary small" type="submit">ساخت آزمون سرفصل ←</button>
+                </form>
+                {% else %}
+                <a class="btn primary small" href="{% url 'register' %}?next={% url 'track' track.code %}">برای شروع ثبت‌نام کنید</a>
+                <a class="btn outline small" href="{% url 'login' %}?next={% url 'track' track.code %}">ورود به حساب کاربری</a>
+                {% endif %}
             </div>
             {% elif item.stage.number == 3 %}
             <div class="stage-tools">
-                <div><b>آزمون تشخیص مباحث</b><span>عملکرد زیر بر اساس پاسخ‌های ثبت‌شده در آزمون‌های این مسیر محاسبه می‌شود.</span>
-                </div>
-                <a href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'register' %}{% endif %}">داشبورد
-                    شخصی ←</a>
+                <div><b>آزمون بر اساس مباحث</b><span>با انتخاب نام مبحث، تمام سؤال‌های فعال همان مبحث از بانک سؤال استخراج می‌شوند.</span></div>
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'build_auto_exam' track.code 'topic' %}">
+                    {% csrf_token %}
+                    <label>نام مبحث</label>
+                    <select name="topic_id" required>
+                        <option value="">انتخاب مبحث</option>
+                        {% for topic in builder_topics %}<option value="{{ topic.id }}">{{ topic.title }}</option>{% endfor %}
+                    </select>
+                    <button class="btn primary small" type="submit">ساخت آزمون مبحثی ←</button>
+                </form>
+                {% else %}
+                <a class="btn primary small" href="{% url 'register' %}?next={% url 'track' track.code %}">برای شروع ثبت‌نام کنید</a>
+                <a class="btn outline small" href="{% url 'login' %}?next={% url 'track' track.code %}">ورود به حساب کاربری</a>
+                {% endif %}
             </div>
             {% if user.is_authenticated %}
             {% if topic_insights %}
@@ -162,7 +186,16 @@
             {% endif %}
             {% elif item.stage.number == 4 %}
             <div class="stage-tools">
-                <div><b>آزمون جامع</b><span>مدت آزمون و تعداد سؤال‌ها از تنظیمات هر آزمون خوانده می‌شود.</span></div>
+                <div><b>آزمون جامع</b><span>۶۰ سؤال از تمام مباحث مجاز رشته؛ ۱۵۰ ثانیه برای هر سؤال (۱۵۰ دقیقه).</span></div>
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'build_auto_exam' track.code 'comprehensive' %}">
+                    {% csrf_token %}
+                    <button class="btn primary small" type="submit">ساخت آزمون جامع ۶۰ سؤالی ←</button>
+                </form>
+                {% else %}
+                <a class="btn primary small" href="{% url 'register' %}?next={% url 'track' track.code %}">برای شروع ثبت‌نام کنید</a>
+                <a class="btn outline small" href="{% url 'login' %}?next={% url 'track' track.code %}">ورود به حساب کاربری</a>
+                {% endif %}
             </div>
             {% endif %}
         </section>
