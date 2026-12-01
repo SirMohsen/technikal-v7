@@ -531,7 +531,8 @@ def _create_auto_exams(track, question_ids, questions_per_exam=QUESTIONS_PER_AUT
             slug=slug,
             description=f"آزمون خودکار سنجش اولیه — {n} سؤال",
             mode="practice",
-            duration_minutes=15,
+            duration_minutes=2,
+            duration_seconds=90,
             question_limit=max(n, questions_per_exam),
             is_free=True,
             guest_allowed=True,
@@ -1176,6 +1177,10 @@ def _attach_to_stage0_exams(track, question_ids):
         .order_by("display_order", "pk")
     )
     for exam in existing_exams:
+        if exam.duration_seconds != 90 or exam.duration_minutes != 2:
+            exam.duration_seconds = 90
+            exam.duration_minutes = 2
+            exam.save(update_fields=["duration_seconds", "duration_minutes"])
         if not pending:
             break
         current_count = exam.exam_questions.count()
