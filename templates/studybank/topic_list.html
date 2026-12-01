@@ -1,0 +1,22 @@
+{% extends "portal/base.html" %}
+{% block title %}مطالعه و تمرین مباحث | تکنیکال{% endblock %}
+{% block content %}
+<main class="wrap inner pathway-page">
+    <div class="crumb"><a href="{% url 'home' %}">صفحه اصلی</a> / مطالعه و تمرین</div>
+    <section class="track-hero pathway-hero">
+        <span class="eyebrow">مرحله اول</span>
+        <h1>مطالعه و تمرین مباحث</h1>
+        <p>مبحث موردنظر را انتخاب کن و سپس فصل‌های آن را برای مطالعه و تمرین ببین.</p>
+    </section>
+    <div class="stage-list">
+        {% for topic in topics %}
+        <article class="path-exam">
+            <div class="path-exam-copy"><h3>{{ topic.title }}</h3><small>شناسه مبحث: {{ topic.external_id }}</small></div>
+            <a class="btn primary small" href="{% url 'studybank:chapters' topic.id %}">مشاهده فصل‌ها ←</a>
+        </article>
+        {% empty %}
+        <div class="stage-empty">هنوز مبحثی در بانک مستقل مطالعه ثبت نشده است.</div>
+        {% endfor %}
+    </div>
+</main>
+{% endblock %}
