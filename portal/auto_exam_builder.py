@@ -77,7 +77,31 @@ def build_auto_exam(track, kind, topic=None, chapter=""):
     if kind == "comprehensive":
         if len(questions) < 60:
             raise ValueError(f"برای آزمون جامع ۶۰ سؤالی، حداقل ۶۰ سؤال معتبر لازم است؛ اکنون {len(questions)} سؤال موجود است.")
-        questions = random.sample(questions, 60)
+        grouped = {}
+        for question in questions:
+            grouped.setdefault(question.topic_id, []).append(question)
+        resource_weights = {
+            _normalize_name(row["topic_name"]): float(row["question_percentage"] or 0)
+            for row in ExamTopicResource.objects.filter(is_active=True).values("topic_name", "question_percentage")
+        }
+        weights = {}
+        for topic_id, pool in grouped.items():
+            name = pool[0].topic.title
+            weight = resource_weights.get(_normalize_name(name), 0)
+            weights[topic_id] = weight if weight > 0 else 1.0
+        # Weighted draw without replacement; exhausted topics are removed from
+        # the draw, so a small topic cannot prevent reaching 60 questions.
+        selected = []
+        while len(selected) < 60:
+            available_topic_ids = [topic_id for topic_id, pool in grouped.items() if pool]
+            chosen_topic_id = random.choices(
+                available_topic_ids,
+                weights=[weights[topic_id] for topic_id in available_topic_ids],
+                k=1,
+            )[0]
+            pool = grouped[chosen_topic_id]
+            selected.append(pool.pop(random.randrange(len(pool))))
+        questions = selected
     if not questions:
         raise ValueError("برای انتخاب انجام‌شده سؤال فعال و دارای چهار گزینه معتبر پیدا نشد.")
 
