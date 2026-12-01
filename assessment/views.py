@@ -113,7 +113,7 @@ def assessment_start(request, track_code, exam_slug):
             exam=exam,
             user=request.user if request.user.is_authenticated else None,
             started_at=now,
-            ends_at=now + timezone.timedelta(minutes=exam.duration_minutes),
+            ends_at=now + timezone.timedelta(seconds=(exam.duration_seconds or exam.duration_minutes * 60)),
         )
         AttemptQuestion.objects.bulk_create(
             [
