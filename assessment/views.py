@@ -53,7 +53,7 @@ def assessment_landing(request, track_code=None):
     for index in range(ASSESSMENT_SIZE):
         exam = exams[index] if index < len(exams) else None
         unlocked = index == 0 or (
-            index > 0 and exams[index - 1].pk in completed_ids
+            index < len(exams) and index > 0 and exams[index - 1].pk in completed_ids
         )
         cards.append({
             "number": index + 1,
