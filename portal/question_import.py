@@ -16,6 +16,7 @@ import io
 import re
 import json
 import zipfile
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db import transaction
@@ -874,7 +875,7 @@ def get_assign_view(model_admin):
 # منابع آزمون (Excel: نام مبحث | آزمون اجرا | آزمون نظارت)
 # ---------------------------------------------------------------------------
 
-RESOURCE_HEADERS = ["نام مبحث", "آزمون اجرا", "آزمون نظارت"]
+RESOURCE_HEADERS = ["نام مبحث", "آزمون اجرا", "آزمون نظارت", "درصد سوالات"]
 
 RESOURCE_ALIASES = {
     "نام مبحث": "topic_name",
@@ -887,6 +888,11 @@ RESOURCE_ALIASES = {
     "آزمون نظارت": "supervision",
     "آزمون_نظارت": "supervision",
     "نظارت": "supervision",
+    "درصد سوالات": "percentage",
+    "درصد سؤالات": "percentage",
+    "درصد": "percentage",
+    "question_percentage": "percentage",
+    "percentage": "percentage",
 }
 
 YES_VALUES = {"بله", "بلی", "yes", "y", "1", "true", "آره", "هست", "دارد"}
@@ -898,20 +904,34 @@ def _parse_yes(value):
     return text in YES_VALUES
 
 
+def _parse_percentage(value):
+    if value in (None, ""):
+        return None
+    text = str(value).strip().replace("%", "").replace(",", ".")
+    text = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    try:
+        result = Decimal(text)
+    except (InvalidOperation, ValueError):
+        raise ValueError("درصد سهم مبحث باید عددی باشد.")
+    if result < 0 or result > 100:
+        raise ValueError("درصد سهم مبحث باید بین صفر تا ۱۰۰ باشد.")
+    return result
+
+
 def sample_resource_file(request):
     """Download sample Excel for exam resources."""
     wb = Workbook()
     ws = wb.active
     ws.title = "منابع آزمون"
     ws.append(RESOURCE_HEADERS)
-    ws.append(["مبحث 21", "بله", "خیر"])
-    ws.append(["مبحث 3", "بله", "بله"])
-    ws.append(["مبحث 4", "بله", "بله"])
-    ws.append(["مبحث 5", "بله", "بله"])
-    ws.append(["مبحث 7", "بله", "بله"])
-    ws.append(["مبحث 9", "بله", "خیر"])
+    ws.append(["مبحث 21", "بله", "خیر", 5])
+    ws.append(["مبحث 3", "بله", "بله", 10])
+    ws.append(["مبحث 4", "بله", "بله", 10])
+    ws.append(["مبحث 5", "بله", "بله", 10])
+    ws.append(["مبحث 7", "بله", "بله", 10])
+    ws.append(["مبحث 9", "بله", "خیر", 5])
     ws.freeze_panes = "A2"
-    for col, width in {"A": 24, "B": 14, "C": 14}.items():
+    for col, width in {"A": 24, "B": 14, "C": 14, "D": 16}.items():
         ws.column_dimensions[col].width = width
     output = io.BytesIO()
     wb.save(output)
@@ -980,13 +1000,17 @@ def import_exam_resources(upload):
                         f"ردیف {row_num}: مبحث «{topic_name}» نه برای اجرا و نه نظارت مشخص شده."
                     )
                     continue
+                defaults = {
+                    "for_execution": for_exec,
+                    "for_supervision": for_sup,
+                    "is_active": True,
+                }
+                if "percentage" in idx:
+                    raw_percentage = row[idx["percentage"]] if idx["percentage"] < len(row) else None
+                    defaults["question_percentage"] = _parse_percentage(raw_percentage)
                 _, was_created = ExamTopicResource.objects.update_or_create(
                     topic_name=topic_name,
-                    defaults={
-                        "for_execution": for_exec,
-                        "for_supervision": for_sup,
-                        "is_active": True,
-                    },
+                    defaults=defaults,
                 )
                 if was_created:
                     created += 1
