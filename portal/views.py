@@ -20,37 +20,10 @@ def home(request):
 
 # آیا یک مرحله باز است؟
 def stage_is_unlocked(user, stage):
+    """All four roadmap stages require an authenticated account."""
     if not stage.is_active or stage.number == 0:
         return False
-
-    # مرحله اول فقط برای کاربران ثبت‌نام‌کرده و واردشده قابل دسترسی است.
-    authenticated = bool(getattr(user, "is_authenticated", False))
-    if not authenticated:
-        return False
-
-    # اولین مرحله فعالِ نقشه راه (مرحله ۱) پس از ورود، بدون نیاز به تکمیل مرحله قبلی باز است.
-    first_stage = (
-        ExamStage.objects.filter(track=stage.track, is_active=True, number__gt=0)
-        .order_by("order", "number")
-        .first()
-    )
-    if first_stage and first_stage.pk == stage.pk:
-        return False
-    # مرحله قبلی را پیدا کن
-    previous = ExamStage.objects.filter(track=stage.track, number=stage.number - 1, is_active=True).first()
-    if not previous:
-        return False
-    # آزمون‌هایی که برای باز شدن مرحله بعد لازم هستند
-    required = list(previous.exams.filter(is_published=True, counts_for_stage_unlock=True))
-    if not required:
-        return False
-    # پیشرفت کاربر را بگیر
-    progress = {p.exam_id: p for p in UserExamProgress.objects.filter(user=user, exam__in=required)}
-    # چند تا از آن‌ها را کامل کرده؟
-    passed = sum(1 for exam in required if (progress.get(exam.pk) and progress[exam.pk].status == "completed"))
-    # یرای مراحل بعدی باید درصد مشخصی از آزمون‌های مرحله قبل را با موفقیت تمام کرده باشی.
-    return (passed * 100 / len(required)) >= stage.required_completion_percent
-
+    return bool(getattr(user, "is_authenticated", False))
 
 # آیا کاربر می‌تواند این آزمون را بدهد؟
 def exam_access(user, exam):
