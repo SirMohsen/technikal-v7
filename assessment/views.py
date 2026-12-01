@@ -33,8 +33,13 @@ def _eligible_exams(track):
         active_questions = [
             link for link in exam.exam_questions.all()
             if link.question.is_active and link.question.topic.is_active
-        ]
-        if len(active_questions) >= QUESTIONS_PER_EXAM:
+        ][:QUESTIONS_PER_EXAM]
+        valid_structure = len(active_questions) == QUESTIONS_PER_EXAM and all(
+            len(list(link.question.choices.all())) == 4
+            and sum(choice.is_correct for choice in link.question.choices.all()) == 1
+            for link in active_questions
+        )
+        if valid_structure:
             eligible.append(exam)
     return eligible[:ASSESSMENT_SIZE]
 
