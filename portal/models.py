@@ -88,6 +88,9 @@ class Question(models.Model):
         related_name="questions"
     )
 
+    # فصل و بند متعلق به هر سؤال هستند، نه صرفاً کل مبحث.
+    chapter_number = models.CharField(max_length=50, blank=True, db_index=True)
+    section_number = models.CharField(max_length=50, blank=True)
     text = models.TextField()
     explanation = models.TextField(blank=True)
     source_title = models.CharField(max_length=220, blank=True)
@@ -189,6 +192,9 @@ class Exam(models.Model):
     description = models.TextField(blank=True);
     mode = models.CharField(max_length=20, choices=MODES, default="timed")
     duration_minutes = models.PositiveIntegerField(default=60);
+    # Exact timer support for short game-like assessments (e.g. 3 x 30 seconds).
+    # When zero, duration_minutes remains the compatibility fallback.
+    duration_seconds = models.PositiveIntegerField(default=0);
     question_limit = models.PositiveIntegerField(default=5)
     is_free = models.BooleanField(default=False);
     guest_allowed = models.BooleanField(default=False)
@@ -335,6 +341,10 @@ class ExamTopicResource(models.Model):
     )
     for_execution = models.BooleanField(default=False, help_text="آزمون اجرا")
     for_supervision = models.BooleanField(default=False, help_text="آزمون نظارت")
+    question_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="درصد سهم مبحث در آزمون جامع، مطابق فایل منابع آزمون",
+    )
     resource_type = models.CharField(
         max_length=20,
         choices=RESOURCE_TYPE_CHOICES,

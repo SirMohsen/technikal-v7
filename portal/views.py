@@ -9,9 +9,11 @@ from django.db import transaction
 from django.http import JsonResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import *
+from .auto_exam_builder import build_auto_exam, eligible_bank_topics
 
 
 def home(request):
@@ -20,37 +22,10 @@ def home(request):
 
 # آیا یک مرحله باز است؟
 def stage_is_unlocked(user, stage):
+    """All four roadmap stages require an authenticated account."""
     if not stage.is_active or stage.number == 0:
         return False
-
-    # مرحله اول فقط برای کاربران ثبت‌نام‌کرده و واردشده قابل دسترسی است.
-    authenticated = bool(getattr(user, "is_authenticated", False))
-    if not authenticated:
-        return False
-
-    # اولین مرحله فعالِ نقشه راه (مرحله ۱) پس از ورود، بدون نیاز به تکمیل مرحله قبلی باز است.
-    first_stage = (
-        ExamStage.objects.filter(track=stage.track, is_active=True, number__gt=0)
-        .order_by("order", "number")
-        .first()
-    )
-    if first_stage and first_stage.pk == stage.pk:
-        return False
-    # مرحله قبلی را پیدا کن
-    previous = ExamStage.objects.filter(track=stage.track, number=stage.number - 1, is_active=True).first()
-    if not previous:
-        return False
-    # آزمون‌هایی که برای باز شدن مرحله بعد لازم هستند
-    required = list(previous.exams.filter(is_published=True, counts_for_stage_unlock=True))
-    if not required:
-        return False
-    # پیشرفت کاربر را بگیر
-    progress = {p.exam_id: p for p in UserExamProgress.objects.filter(user=user, exam__in=required)}
-    # چند تا از آن‌ها را کامل کرده؟
-    passed = sum(1 for exam in required if (progress.get(exam.pk) and progress[exam.pk].status == "completed"))
-    # یرای مراحل بعدی باید درصد مشخصی از آزمون‌های مرحله قبل را با موفقیت تمام کرده باشی.
-    return (passed * 100 / len(required)) >= stage.required_completion_percent
-
+    return bool(getattr(user, "is_authenticated", False))
 
 # آیا کاربر می‌تواند این آزمون را بدهد؟
 def exam_access(user, exam):
@@ -110,8 +85,13 @@ def track(request, track_code):
     for stage in stages:
         exams = []
         stage_unlocked = stage_is_unlocked(request.user, stage) # آیا این مرحله باز است؟
-        for exam in stage.exams.filter(is_published=True).select_related("topic", "prerequisite_exam").order_by(
-                "display_order", "id"):
+        stage_exam_queryset = stage.exams.filter(is_published=True).select_related("topic", "prerequisite_exam").order_by(
+            "display_order", "id"
+        )
+        # Stage 1 is served only from the isolated studybank database.
+        if stage.number == 1:
+            stage_exam_queryset = stage_exam_queryset.none()
+        for exam in stage_exam_queryset:
             allowed, reason = exam_access(request.user, exam) # آیا این آزمون رو می‌تونه بده؟
             progress = progress_map.get(exam.pk)
             # اگر مجاز است و هنوز رکورد پیشرفت ندارد → بساز
@@ -163,7 +143,7 @@ def track(request, track_code):
             answer = answer_map.get((link.attempt_id, link.question_id))
             if answer and answer.selected_choice_id and answer.selected_choice.is_correct:
                 bucket["correct"] += 1
-        for topic in item.topics.filter(is_active=True).order_by("order", "title"):
+        for topic in eligible_bank_topics(item):
             data = totals.get(topic.pk)
             if not data or not data["total"]:
                 continue
@@ -192,8 +172,10 @@ def track(request, track_code):
         weakness_topics = [x["topic"].title for x in sorted(topic_insights, key=lambda x: x["score"])[:3] if
                            x["score"] < 80]
 
+    builder_topics = eligible_bank_topics(item)
     return render(request, "portal/track.html", {
         "track": item,
+        "builder_topics": builder_topics,
         "stage_cards": stage_cards,
         "legacy_exams": legacy,
         "total_exams": total,
@@ -203,6 +185,30 @@ def track(request, track_code):
         "strength_topics": strength_topics,
         "weakness_topics": weakness_topics,
     })
+
+
+@login_required
+@require_POST
+def build_auto_exam_view(request, track_code, kind):
+    track = get_object_or_404(ExamTrack, code=track_code, is_active=True)
+    topic = None
+    topic_id = request.POST.get("topic_id")
+    chapter = request.POST.get("chapter_number", "").strip()
+    if topic_id:
+        topic = Topic.objects.filter(
+            pk=topic_id, track__code="question-bank", is_active=True
+        ).first()
+    try:
+        exam = build_auto_exam(track, kind, topic=topic, chapter=chapter)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"«{exam.title}» با {exam.question_limit} سؤال به‌صورت خودکار ساخته شد. برای شروع، کارت آزمون را در همین صفحه انتخاب کن.",
+        )
+    return redirect("track", track_code=track.code)
+
 
 #چسباندن آزمون‌های مهمان به حساب کاربر
 #وقتی کسی بدون حساب آزمون می‌دهد، بعد از ثبت‌نام یا ورود، این تابع تلاش‌های قبلی‌اش را به حسابش وصل می‌کند.
@@ -242,6 +248,9 @@ def register(request):
         StudyProfile.objects.get_or_create(user=user); # پروفایل مطالعاتی بساز
         login(request, user);  # لاگین کن
         claim_guest_attempts(request, user);  # آزمون‌های مهمان رو وصل کن
+        next_url = request.POST.get("next") or request.GET.get("next")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
         return redirect("dashboard")
     return render(request, "portal/auth.html", {"form": form, "heading": "ساخت حساب کاربری", "register_mode": True})
 
@@ -253,7 +262,10 @@ def login_view(request):
     if request.method == "POST" and form.is_valid():
         login(request, form.get_user());  # کاربر رو لاگین کن
         claim_guest_attempts(request, form.get_user()); # آزمون‌های مهمان رو وصل کن
-        return redirect(request.GET.get("next") or "dashboard")
+        next_url = request.POST.get("next") or request.GET.get("next")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
+        return redirect("dashboard")
     return render(request, "portal/auth.html", {"form": form, "heading": "ورود به حساب", "register_mode": False})
 
 
@@ -292,12 +304,14 @@ def dashboard(request):
     )
     for ans in answer_qs:
         topic = ans.question.topic
-        key = topic.pk
+        chapter = ans.question.chapter_number or "—"
+        section = ans.question.section_number or "—"
+        key = (topic.pk, chapter, section)
         if key not in topic_stats:
             topic_stats[key] = {
                 "title": topic.title,
-                "chapter": topic.chapter_number or "—",
-                "section": topic.section_number or "—",
+                "chapter": chapter,
+                "section": section,
                 "external_id": topic.external_id or "—",
                 "correct": 0,
                 "wrong": 0,
@@ -421,7 +435,7 @@ def start_exam(request, track_code, exam_slug):
     now = timezone.now()
     with transaction.atomic():
         a = Attempt.objects.create(exam=e, user=request.user if request.user.is_authenticated else None, started_at=now,
-                                   ends_at=now + timezone.timedelta(minutes=e.duration_minutes))
+                                   ends_at=now + timezone.timedelta(seconds=(e.duration_seconds or e.duration_minutes * 60)))
         # سؤال‌ها را به صورت snapshot ذخیره کن تا وسط آزمون تغییر نکنند
         AttemptQuestion.objects.bulk_create([
             AttemptQuestion(
@@ -586,8 +600,8 @@ def result(request, attempt_id):
             "selected": selected,
             "is_correct": bool(selected and selected.is_correct),
             "topic_title": topic.title if topic else "—",
-            "chapter": (topic.chapter_number if topic else "") or "—",
-            "section": (topic.section_number if topic else "") or "—",
+            "chapter": q.chapter_number or "—",
+            "section": q.section_number or "—",
             "external_id": (topic.external_id if topic else "") or "—",
         })
     return render(request, "portal/result.html", {"attempt": a, "review": review})

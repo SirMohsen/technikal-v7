@@ -16,6 +16,7 @@ import io
 import re
 import json
 import zipfile
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db import transaction
@@ -25,6 +26,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 from openpyxl import Workbook, load_workbook
+from studybank.models import StudyChoice, StudyQuestion, StudyTopic
 from .models import (
     Choice,
     Exam,
@@ -59,21 +61,34 @@ PERSIAN_ALIASES = {
     "id مبحث": "topic_id",
     "topic_id": "topic_id",
     "نام مبحث": "topic_name",
+    "topic name": "topic_name",
     "نام_مبحث": "topic_name",
     "شماره فصل": "chapter",
+    "chapter": "chapter",
+    "chapter_number": "chapter",
     "شماره_فصل": "chapter",
     "شماره بند": "section",
+    "section": "section",
+    "section_number": "section",
     "شماره_بند": "section",
     "سوال": "question",
+    "question": "question",
     "سؤال": "question",
     "جواب1": "option_a",
+    "option_a": "option_a",
     "جواب ۲": "option_b",
     "جواب2": "option_b",
+    "option_b": "option_b",
     "جواب3": "option_c",
+    "option_c": "option_c",
     "جواب4": "option_d",
+    "option_d": "option_d",
     "جواب صحیح": "correct",
+    "correct": "correct",
+    "correct_option": "correct",
     "جواب_صحیح": "correct",
     "پاسخ تشریحی": "explanation",
+    "explanation": "explanation",
     "پاسخ_تشریحی": "explanation",
 }
 
@@ -348,6 +363,7 @@ def _validate(rows, default_track_code=None):
 
     for row_number, row, fmt in rows:
         problems = []
+        existing_question_id = None
         if fmt == "persian":
             topic_id = _clean(row.get("topic_id"))
             topic_name = _clean(row.get("topic_name"))
@@ -386,11 +402,10 @@ def _validate(rows, default_track_code=None):
                 if topic:
                     if topic.pk not in existing_text_cache:
                         existing_text_cache[topic.pk] = {
-                            re.sub(r"\s+", " ", value).casefold()
-                            for value in Question.objects.filter(topic=topic).values_list("text", flat=True)
+                            re.sub(r"\s+", " ", value["text"]).casefold(): value["id"]
+                            for value in Question.objects.filter(topic=topic).values("id", "text")
                         }
-                    if normalized_text in existing_text_cache[topic.pk]:
-                        problems.append("این سؤال قبلاً در بانک سؤالات ثبت شده است.")
+                    existing_question_id = existing_text_cache[topic.pk].get(normalized_text)
             if problems:
                 errors.append(f"ردیف {row_number}: " + "؛ ".join(problems))
             else:
@@ -401,6 +416,7 @@ def _validate(rows, default_track_code=None):
                     "explanation": explanation, "source_title": source_title,
                     "source_year": year, "difficulty": difficulty, "tags": tags,
                     "options": options, "correct": correct,
+                    "existing_question_id": existing_question_id if topic else None,
                 })
         else:
             # Legacy workbook support is retained, but its track_code is ignored:
@@ -436,11 +452,10 @@ def _validate(rows, default_track_code=None):
                 if topic:
                     if topic.pk not in existing_text_cache:
                         existing_text_cache[topic.pk] = {
-                            re.sub(r"\s+", " ", value).casefold()
-                            for value in Question.objects.filter(topic=topic).values_list("text", flat=True)
+                            re.sub(r"\s+", " ", value["text"]).casefold(): value["id"]
+                            for value in Question.objects.filter(topic=topic).values("id", "text")
                         }
-                    if normalized_text in existing_text_cache[topic.pk]:
-                        problems.append("این سؤال قبلاً در بانک سؤالات ثبت شده است.")
+                    existing_question_id = existing_text_cache[topic.pk].get(normalized_text)
             try:
                 parsed_tags = _parse_tags(row.get("tags"))
             except (TypeError, ValueError) as exc:
@@ -457,6 +472,7 @@ def _validate(rows, default_track_code=None):
                     "source_title": _clean(row.get("source_title"))[:220],
                     "source_year": year, "difficulty": difficulty, "tags": parsed_tags,
                     "options": options, "correct": correct,
+                    "existing_question_id": existing_question_id if topic else None,
                 })
     return prepared, errors
 
@@ -530,7 +546,8 @@ def _create_auto_exams(track, question_ids, questions_per_exam=QUESTIONS_PER_AUT
             slug=slug,
             description=f"آزمون خودکار سنجش اولیه — {n} سؤال",
             mode="practice",
-            duration_minutes=15,
+            duration_minutes=2,
+            duration_seconds=90,
             question_limit=max(n, questions_per_exam),
             is_free=True,
             guest_allowed=True,
@@ -547,6 +564,69 @@ def _create_auto_exams(track, question_ids, questions_per_exam=QUESTIONS_PER_AUT
 
     leftover = total % questions_per_exam
     return created, leftover
+
+
+
+def _sync_questions_to_study_bank(prepared):
+    """Mirror imported Persian question rows into the physically separate Stage 1 database."""
+    created_questions = 0
+    created_topics = 0
+    with transaction.atomic(using="studybank"):
+        for item in prepared:
+            external_id = item.get("topic_id") or ("legacy:" + item.get("topic_slug", "unknown"))[:64]
+            title = item.get("topic_name") or item.get("topic_slug") or external_id
+            topic, was_created = StudyTopic.objects.using("studybank").get_or_create(
+                external_id=external_id,
+                defaults={"title": title, "slug": item.get("topic_slug", ""), "is_active": True},
+            )
+            if was_created:
+                created_topics += 1
+            elif topic.title != title and title:
+                topic.title = title
+                topic.save(using="studybank", update_fields=["title"])
+
+            question = StudyQuestion.objects.using("studybank").filter(
+                topic=topic, text=item["text"]
+            ).first()
+            was_created = question is None
+            if was_created:
+                question = StudyQuestion.objects.using("studybank").create(
+                    topic=topic,
+                    chapter_number=item.get("chapter", ""),
+                    section_number=item.get("section", ""),
+                    text=item["text"],
+                    explanation=item.get("explanation", ""),
+                    source_title=item.get("source_title", ""),
+                    source_year=item.get("source_year"),
+                    difficulty=item.get("difficulty", "medium"),
+                    tags=item.get("tags", []),
+                    is_active=True,
+                )
+            else:
+                changed_fields = []
+                for field, value in (
+                    ("chapter_number", item.get("chapter", "")),
+                    ("section_number", item.get("section", "")),
+                    ("explanation", item.get("explanation", "")),
+                ):
+                    if value and getattr(question, field) != value:
+                        setattr(question, field, value)
+                        changed_fields.append(field)
+                if changed_fields:
+                    question.save(using="studybank", update_fields=changed_fields)
+            if was_created:
+                created_questions += 1
+                StudyChoice.objects.using("studybank").bulk_create([
+                    StudyChoice(
+                        question=question,
+                        label=letter,
+                        text=choice_text,
+                        is_correct=(letter == item["correct"]),
+                    )
+                    for letter, choice_text in item["options"].items()
+                ])
+    return {"created_questions": created_questions, "created_topics": created_topics}
+
 
 
 def get_import_view(model_admin):
@@ -585,6 +665,7 @@ def get_import_view(model_admin):
                         })
 
                     created_questions = 0
+                    updated_questions = 0
                     created_topics = 0
                     new_question_ids = []
                     # Questions always go to the neutral question-bank track.
@@ -641,27 +722,46 @@ def get_import_view(model_admin):
                                     if was_created:
                                         created_topics += 1
 
-                            question = Question.objects.create(
-                                topic=topic,
-                                text=item["text"],
-                                explanation=item["explanation"],
-                                source_title=item["source_title"],
-                                source_year=item["source_year"],
-                                difficulty=item["difficulty"],
-                                tags=item["tags"],
-                                is_active=True,
-                            )
-                            created_questions += 1
-                            new_question_ids.append(question.pk)
-                            Choice.objects.bulk_create([
-                                Choice(
-                                    question=question,
-                                    label=letter,
-                                    text=choice_text,
-                                    is_correct=(letter == item["correct"]),
+                            if item.get("existing_question_id"):
+                                question = Question.objects.get(pk=item["existing_question_id"])
+                                changed_fields = []
+                                for field, value in (
+                                    ("chapter_number", item.get("chapter", "")),
+                                    ("section_number", item.get("section", "")),
+                                    ("explanation", item.get("explanation", "")),
+                                ):
+                                    if value and getattr(question, field) != value:
+                                        setattr(question, field, value)
+                                        changed_fields.append(field)
+                                if changed_fields:
+                                    question.save(update_fields=changed_fields)
+                                updated_questions += 1
+                            else:
+                                question = Question.objects.create(
+                                    topic=topic,
+                                    chapter_number=item.get("chapter", ""),
+                                    section_number=item.get("section", ""),
+                                    text=item["text"],
+                                    explanation=item["explanation"],
+                                    source_title=item["source_title"],
+                                    source_year=item["source_year"],
+                                    difficulty=item["difficulty"],
+                                    tags=item["tags"],
+                                    is_active=True,
                                 )
-                                for letter, choice_text in item["options"].items()
-                            ])
+                                created_questions += 1
+                                Choice.objects.bulk_create(
+                                    [
+                                        Choice(
+                                            question=question,
+                                            label=letter,
+                                            text=choice_text,
+                                            is_correct=(letter == item["correct"]),
+                                        )
+                                        for letter, choice_text in item["options"].items()
+                                    ]
+                                )
+                            new_question_ids.append(question.pk)
 
                         # Auto-assign to execution / supervision / stage-0
                         # based on ExamTopicResource (topic_name match).
@@ -670,7 +770,14 @@ def get_import_view(model_admin):
                             # Partial sync for new questions only (additive)
                             sync_stats = sync_stage0_exams_from_resources(new_question_ids)
 
-                    msg = f"{created_questions} سؤال ثبت شد."
+                    try:
+                        study_sync = _sync_questions_to_study_bank(prepared)
+                        study_sync_message = f" {study_sync['created_questions']} سؤال نیز در بانک مستقل مطالعه ذخیره شد."
+                    except Exception:
+                        # The default exam bank has already committed. Report the
+                        # separate database failure clearly without implying rollback.
+                        study_sync_message = " هشدار: ذخیره در بانک مستقل مطالعه انجام نشد؛ اتصال دیتابیس دوم و اجرای migrate --database=studybank را بررسی کنید."
+                    msg = f"{created_questions} سؤال جدید ثبت شد و {updated_questions} سؤال موجود به‌روزرسانی شد." + study_sync_message
                     if created_topics:
                         msg += f" {created_topics} مبحث جدید ایجاد شد."
                     if sync_stats.get("created_links"):
@@ -783,19 +890,28 @@ def get_assign_view(model_admin):
 # منابع آزمون (Excel: نام مبحث | آزمون اجرا | آزمون نظارت)
 # ---------------------------------------------------------------------------
 
-RESOURCE_HEADERS = ["نام مبحث", "آزمون اجرا", "آزمون نظارت"]
+RESOURCE_HEADERS = ["نام مبحث", "آزمون اجرا", "آزمون نظارت", "درصد سوالات"]
 
 RESOURCE_ALIASES = {
     "نام مبحث": "topic_name",
     "نام_مبحث": "topic_name",
     "مبحث": "topic_name",
     "topic_name": "topic_name",
+    "topic name": "topic_name",
     "آزمون اجرا": "execution",
+    "execution": "execution",
     "آزمون_اجرا": "execution",
     "اجرا": "execution",
     "آزمون نظارت": "supervision",
+    "supervision": "supervision",
     "آزمون_نظارت": "supervision",
     "نظارت": "supervision",
+    "درصد سوالات": "percentage",
+    "درصد سؤالات": "percentage",
+    "درصد": "percentage",
+    "question_percentage": "percentage",
+    "question percentage": "percentage",
+    "percentage": "percentage",
 }
 
 YES_VALUES = {"بله", "بلی", "yes", "y", "1", "true", "آره", "هست", "دارد"}
@@ -807,20 +923,34 @@ def _parse_yes(value):
     return text in YES_VALUES
 
 
+def _parse_percentage(value):
+    if value in (None, ""):
+        return None
+    text = str(value).strip().replace("%", "").replace(",", ".")
+    text = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    try:
+        result = Decimal(text)
+    except (InvalidOperation, ValueError):
+        raise ValueError("درصد سهم مبحث باید عددی باشد.")
+    if result < 0 or result > 100:
+        raise ValueError("درصد سهم مبحث باید بین صفر تا ۱۰۰ باشد.")
+    return result
+
+
 def sample_resource_file(request):
     """Download sample Excel for exam resources."""
     wb = Workbook()
     ws = wb.active
     ws.title = "منابع آزمون"
     ws.append(RESOURCE_HEADERS)
-    ws.append(["مبحث 21", "بله", "خیر"])
-    ws.append(["مبحث 3", "بله", "بله"])
-    ws.append(["مبحث 4", "بله", "بله"])
-    ws.append(["مبحث 5", "بله", "بله"])
-    ws.append(["مبحث 7", "بله", "بله"])
-    ws.append(["مبحث 9", "بله", "خیر"])
+    ws.append(["مبحث 21", "بله", "خیر", 5])
+    ws.append(["مبحث 3", "بله", "بله", 10])
+    ws.append(["مبحث 4", "بله", "بله", 10])
+    ws.append(["مبحث 5", "بله", "بله", 10])
+    ws.append(["مبحث 7", "بله", "بله", 10])
+    ws.append(["مبحث 9", "بله", "خیر", 5])
     ws.freeze_panes = "A2"
-    for col, width in {"A": 24, "B": 14, "C": 14}.items():
+    for col, width in {"A": 24, "B": 14, "C": 14, "D": 16}.items():
         ws.column_dimensions[col].width = width
     output = io.BytesIO()
     wb.save(output)
@@ -889,13 +1019,17 @@ def import_exam_resources(upload):
                         f"ردیف {row_num}: مبحث «{topic_name}» نه برای اجرا و نه نظارت مشخص شده."
                     )
                     continue
+                defaults = {
+                    "for_execution": for_exec,
+                    "for_supervision": for_sup,
+                    "is_active": True,
+                }
+                if "percentage" in idx:
+                    raw_percentage = row[idx["percentage"]] if idx["percentage"] < len(row) else None
+                    defaults["question_percentage"] = _parse_percentage(raw_percentage)
                 _, was_created = ExamTopicResource.objects.update_or_create(
                     topic_name=topic_name,
-                    defaults={
-                        "for_execution": for_exec,
-                        "for_supervision": for_sup,
-                        "is_active": True,
-                    },
+                    defaults=defaults,
                 )
                 if was_created:
                     created += 1
@@ -1117,6 +1251,11 @@ def _attach_to_stage0_exams(track, question_ids):
         Exam.objects.filter(track=track, stage=stage, is_published=True)
         .order_by("display_order", "pk")
     )
+    for exam in existing_exams:
+        if exam.duration_seconds != 90 or exam.duration_minutes != 2:
+            exam.duration_seconds = 90
+            exam.duration_minutes = 2
+            exam.save(update_fields=["duration_seconds", "duration_minutes"])
     for exam in existing_exams:
         if not pending:
             break

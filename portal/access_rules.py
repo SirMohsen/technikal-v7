@@ -1,3 +1,5 @@
+from .models import ExamPurchase, UserExamProgress
+
 def stage_is_unlocked(user, stage):
     if not stage.is_active:
         return False
@@ -7,18 +9,8 @@ def stage_is_unlocked(user, stage):
     # Stage 1 and every later stage require authentication.
     if not getattr(user, "is_authenticated", False):
         return False
-    # Stage 1 unlocks after the user engages with stage 0.
-    if stage.number == 1:
-        return True
-    previous = ExamStage.objects.filter(track=stage.track, number=stage.number - 1, is_active=True).first()
-    if not previous:
-        return False
-    required = list(previous.exams.filter(is_published=True, counts_for_stage_unlock=True))
-    if not required:
-        return False
-    progress = {p.exam_id: p for p in UserExamProgress.objects.filter(user=user, exam__in=required)}
-    passed = sum(1 for exam in required if (progress.get(exam.pk) and progress[exam.pk].status == "completed"))
-    return (passed * 100 / len(required)) >= stage.required_completion_percent
+    # Each roadmap stage is account-gated; the initial game-like assessment is separate.
+    return True
 
 
 def exam_access(user, exam):

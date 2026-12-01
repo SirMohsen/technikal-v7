@@ -14,6 +14,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "portal",
     "assessment.apps.AssessmentConfig",
+    "studybank.apps.StudyBankConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -50,6 +51,29 @@ if os.getenv("DB_ENGINE", "sqlite").lower() == "mysql":
     }}
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+
+# Physical database dedicated to Stage 1 (study and practice).
+# Production can configure a separate MySQL database with STUDY_DB_ENGINE=mysql
+# and STUDY_MYSQL_* environment variables. Local development defaults to a
+# separate SQLite file, never the main default database.
+STUDY_DB_ENGINE = os.getenv("STUDY_DB_ENGINE", os.getenv("DB_ENGINE", "sqlite")).lower()
+if STUDY_DB_ENGINE == "mysql":
+    DATABASES["studybank"] = {
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": os.getenv("STUDY_MYSQL_DATABASE", "technikal_study"),
+        "USER": os.getenv("STUDY_MYSQL_USER", os.getenv("MYSQL_USER", "root")),
+        "PASSWORD": os.getenv("STUDY_MYSQL_PASSWORD", ""),
+        "HOST": os.getenv("STUDY_MYSQL_HOST", os.getenv("MYSQL_HOST", "127.0.0.1")),
+        "PORT": os.getenv("STUDY_MYSQL_PORT", os.getenv("MYSQL_PORT", "3306")),
+        "OPTIONS": {"charset": "utf8mb4"},
+    }
+else:
+    DATABASES["studybank"] = {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "studybank.sqlite3",
+    }
+
+DATABASE_ROUTERS = ["studybank.db_router.StudyBankRouter"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

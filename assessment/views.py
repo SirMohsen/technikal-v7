@@ -15,7 +15,7 @@ QUESTIONS_PER_EXAM = 3
 
 def _eligible_exams(track):
     """Return published, guest-accessible free exams from the initial stage."""
-    return list(
+    candidates = list(
         Exam.objects.filter(
             track=track,
             stage__number=0,
@@ -26,8 +26,22 @@ def _eligible_exams(track):
         .filter(Q(access_type="free") | Q(is_free=True))
         .select_related("track", "stage")
         .prefetch_related("exam_questions__question__choices")
-        .order_by("display_order", "id")[:ASSESSMENT_SIZE]
+        .order_by("display_order", "id")
     )
+    eligible = []
+    for exam in candidates:
+        active_questions = [
+            link for link in exam.exam_questions.all()
+            if link.question.is_active and link.question.topic.is_active
+        ][:QUESTIONS_PER_EXAM]
+        valid_structure = len(active_questions) == QUESTIONS_PER_EXAM and all(
+            len(list(link.question.choices.all())) == 4
+            and sum(choice.is_correct for choice in link.question.choices.all()) == 1
+            for link in active_questions
+        )
+        if valid_structure:
+            eligible.append(exam)
+    return eligible[:ASSESSMENT_SIZE]
 
 
 def assessment_landing(request, track_code=None):
@@ -39,18 +53,18 @@ def assessment_landing(request, track_code=None):
     exams = _eligible_exams(track)
     request.session["assessment_exam_ids"] = [exam.pk for exam in exams]
     request.session["assessment_track_code"] = track.code
+    completed_ids = set(request.session.get("assessment_completed_exam_ids", []))
     cards = []
     for index in range(ASSESSMENT_SIZE):
         exam = exams[index] if index < len(exams) else None
-        if exam:
-            active_questions = sum(
-                1
-                for link in exam.exam_questions.all()
-                if link.question.is_active and link.question.topic.is_active
-            )
-            if active_questions < QUESTIONS_PER_EXAM:
-                exam = None
-        cards.append({"number": index + 1, "exam": exam, "available": bool(exam)})
+        unlocked = index == 0 or (
+            index < len(exams) and index > 0 and exams[index - 1].pk in completed_ids
+        )
+        cards.append({
+            "number": index + 1,
+            "exam": exam,
+            "available": bool(exam) and unlocked,
+        })
 
     return render(
         request,
@@ -87,6 +101,11 @@ def assessment_start(request, track_code, exam_slug):
     if exam.pk not in eligible_exam_ids:
         messages.error(request, "این آزمون در فهرست آزمون‌های مجاز سنجش اولیه نیست.")
         return redirect("assessment_track", track_code=track.code)
+    current_index = eligible_exam_ids.index(exam.pk)
+    completed_ids = set(request.session.get("assessment_completed_exam_ids", []))
+    if current_index > 0 and eligible_exam_ids[current_index - 1] not in completed_ids:
+        messages.warning(request, "برای باز شدن این ایستگاه، ابتدا آزمون قبلی را تکمیل کن.")
+        return redirect("assessment_track", track_code=track.code)
 
     request.session["assessment_exam_ids"] = eligible_exam_ids
     request.session["assessment_track_code"] = track.code
@@ -113,7 +132,7 @@ def assessment_start(request, track_code, exam_slug):
             exam=exam,
             user=request.user if request.user.is_authenticated else None,
             started_at=now,
-            ends_at=now + timezone.timedelta(minutes=exam.duration_minutes),
+            ends_at=now + timezone.timedelta(seconds=(exam.duration_seconds or exam.duration_minutes * 60)),
         )
         AttemptQuestion.objects.bulk_create(
             [
@@ -202,6 +221,9 @@ def assessment_result(request, attempt_id):
             return redirect("assessment_take_exam", attempt_id=attempt.pk)
 
     exam_ids = request.session.get("assessment_exam_ids", [])
+    completed_ids = set(request.session.get("assessment_completed_exam_ids", []))
+    completed_ids.add(attempt.exam_id)
+    request.session["assessment_completed_exam_ids"] = list(completed_ids)
     next_exam = None
     try:
         current_index = exam_ids.index(attempt.exam_id)
