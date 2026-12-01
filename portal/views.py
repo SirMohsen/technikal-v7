@@ -435,7 +435,7 @@ def start_exam(request, track_code, exam_slug):
     now = timezone.now()
     with transaction.atomic():
         a = Attempt.objects.create(exam=e, user=request.user if request.user.is_authenticated else None, started_at=now,
-                                   ends_at=now + timezone.timedelta(minutes=e.duration_minutes))
+                                   ends_at=now + timezone.timedelta(seconds=(e.duration_seconds or e.duration_minutes * 60)))
         # سؤال‌ها را به صورت snapshot ذخیره کن تا وسط آزمون تغییر نکنند
         AttemptQuestion.objects.bulk_create([
             AttemptQuestion(
