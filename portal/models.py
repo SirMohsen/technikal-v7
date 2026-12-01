@@ -341,6 +341,10 @@ class ExamTopicResource(models.Model):
     )
     for_execution = models.BooleanField(default=False, help_text="آزمون اجرا")
     for_supervision = models.BooleanField(default=False, help_text="آزمون نظارت")
+    question_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="درصد سهم مبحث در آزمون جامع، مطابق فایل منابع آزمون",
+    )
     resource_type = models.CharField(
         max_length=20,
         choices=RESOURCE_TYPE_CHOICES,
