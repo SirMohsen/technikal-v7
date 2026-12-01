@@ -69,9 +69,9 @@ class ChoiceInline(admin.TabularInline):
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
     change_list_template = "admin/portal/question/change_list.html"
-    list_display = ("id", "topic", "topic_external_id", "source_title", "source_year", "difficulty", "is_active", "exam_count", "attempt_count")
+    list_display = ("id", "topic", "topic_external_id", "chapter_number", "section_number", "source_title", "source_year", "difficulty", "is_active", "exam_count", "attempt_count")
     list_filter = ("topic__track", "topic", "difficulty", "source_year", "is_active")
-    search_fields = ("text", "explanation", "source_title", "topic__slug", "topic__external_id", "topic__title")
+    search_fields = ("text", "explanation", "source_title", "topic__slug", "topic__external_id", "topic__title", "chapter_number", "section_number")
     inlines = [ChoiceInline]
     actions = ("archive_questions", "restore_questions", "force_delete_questions")
 
