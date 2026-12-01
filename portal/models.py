@@ -88,6 +88,9 @@ class Question(models.Model):
         related_name="questions"
     )
 
+    # فصل و بند متعلق به هر سؤال هستند، نه صرفاً کل مبحث.
+    chapter_number = models.CharField(max_length=50, blank=True, db_index=True)
+    section_number = models.CharField(max_length=50, blank=True)
     text = models.TextField()
     explanation = models.TextField(blank=True)
     source_title = models.CharField(max_length=220, blank=True)
