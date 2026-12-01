@@ -750,15 +750,17 @@ def get_import_view(model_admin):
                                     is_active=True,
                                 )
                                 created_questions += 1
-                                Choice.objects.bulk_create([
-                                Choice(
-                                    question=question,
-                                    label=letter,
-                                    text=choice_text,
-                                    is_correct=(letter == item["correct"]),
+                                Choice.objects.bulk_create(
+                                    [
+                                        Choice(
+                                            question=question,
+                                            label=letter,
+                                            text=choice_text,
+                                            is_correct=(letter == item["correct"]),
+                                        )
+                                        for letter, choice_text in item["options"].items()
+                                    ]
                                 )
-                                for letter, choice_text in item["options"].items()
-                                ])
                             new_question_ids.append(question.pk)
 
                         # Auto-assign to execution / supervision / stage-0
