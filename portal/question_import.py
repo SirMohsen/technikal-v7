@@ -719,8 +719,14 @@ def get_import_view(model_admin):
                             # Partial sync for new questions only (additive)
                             sync_stats = sync_stage0_exams_from_resources(new_question_ids)
 
-                    study_sync = _sync_questions_to_study_bank(prepared)
-                    msg = f"{created_questions} سؤال در بانک آزمون ثبت شد؛ {study_sync['created_questions']} سؤال نیز در بانک مستقل مطالعه ذخیره شد."
+                    try:
+                        study_sync = _sync_questions_to_study_bank(prepared)
+                        study_sync_message = f" {study_sync['created_questions']} سؤال نیز در بانک مستقل مطالعه ذخیره شد."
+                    except Exception:
+                        # The default exam bank has already committed. Report the
+                        # separate database failure clearly without implying rollback.
+                        study_sync_message = " هشدار: ذخیره در بانک مستقل مطالعه انجام نشد؛ اتصال دیتابیس دوم و اجرای migrate --database=studybank را بررسی کنید."
+                    msg = f"{created_questions} سؤال در بانک آزمون ثبت شد." + study_sync_message
                     if created_topics:
                         msg += f" {created_topics} مبحث جدید ایجاد شد."
                     if sync_stats.get("created_links"):
