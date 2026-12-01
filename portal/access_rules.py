@@ -1,3 +1,5 @@
+from .models import ExamPurchase, UserExamProgress
+
 def stage_is_unlocked(user, stage):
     if not stage.is_active:
         return False
