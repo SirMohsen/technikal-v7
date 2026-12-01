@@ -192,6 +192,9 @@ class Exam(models.Model):
     description = models.TextField(blank=True);
     mode = models.CharField(max_length=20, choices=MODES, default="timed")
     duration_minutes = models.PositiveIntegerField(default=60);
+    # Exact timer support for short game-like assessments (e.g. 3 x 30 seconds).
+    # When zero, duration_minutes remains the compatibility fallback.
+    duration_seconds = models.PositiveIntegerField(default=0);
     question_limit = models.PositiveIntegerField(default=5)
     is_free = models.BooleanField(default=False);
     guest_allowed = models.BooleanField(default=False)
