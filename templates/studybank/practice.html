@@ -8,7 +8,13 @@
     <article class="path-exam" style="display:block;margin-bottom:1rem">
         <h3>سؤال {{ forloop.counter }}</h3><p>{{ question.text|linebreaksbr }}</p>
         <ol>{% for choice in question.choices.all %}<li>{{ choice.label }}. {{ choice.text }}</li>{% endfor %}</ol>
-        {% if question.explanation %}<details><summary>نمایش پاسخ تشریحی</summary><p>{{ question.explanation|linebreaksbr }}</p></details>{% endif %}
+        <details>
+            <summary>نمایش پاسخ صحیح و توضیح</summary>
+            <p><b>پاسخ صحیح:</b>
+                {% for choice in question.choices.all %}{% if choice.is_correct %}{{ choice.label }}. {{ choice.text }}{% endif %}{% endfor %}
+            </p>
+            {% if question.explanation %}<p>{{ question.explanation|linebreaksbr }}</p>{% endif %}
+        </details>
     </article>
     {% empty %}<div class="stage-empty">برای این فصل سؤال فعالی ثبت نشده است.</div>{% endfor %}
 </main>
