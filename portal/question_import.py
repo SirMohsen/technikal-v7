@@ -25,6 +25,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 from openpyxl import Workbook, load_workbook
+from studybank.models import StudyChoice, StudyQuestion, StudyTopic
 from .models import (
     Choice,
     Exam,
@@ -549,6 +550,54 @@ def _create_auto_exams(track, question_ids, questions_per_exam=QUESTIONS_PER_AUT
     return created, leftover
 
 
+
+def _sync_questions_to_study_bank(prepared):
+    """Mirror imported Persian question rows into the physically separate Stage 1 database."""
+    created_questions = 0
+    created_topics = 0
+    with transaction.atomic(using="studybank"):
+        for item in prepared:
+            external_id = item.get("topic_id") or ("legacy:" + item.get("topic_slug", "unknown"))[:64]
+            title = item.get("topic_name") or item.get("topic_slug") or external_id
+            topic, was_created = StudyTopic.objects.using("studybank").get_or_create(
+                external_id=external_id,
+                defaults={"title": title, "slug": item.get("topic_slug", ""), "is_active": True},
+            )
+            if was_created:
+                created_topics += 1
+            elif topic.title != title and title:
+                topic.title = title
+                topic.save(using="studybank", update_fields=["title"])
+
+            question, was_created = StudyQuestion.objects.using("studybank").get_or_create(
+                topic=topic,
+                chapter_number=item.get("chapter", ""),
+                text=item["text"],
+                defaults={
+                    "section_number": item.get("section", ""),
+                    "explanation": item.get("explanation", ""),
+                    "source_title": item.get("source_title", ""),
+                    "source_year": item.get("source_year"),
+                    "difficulty": item.get("difficulty", "medium"),
+                    "tags": item.get("tags", []),
+                    "is_active": True,
+                },
+            )
+            if was_created:
+                created_questions += 1
+                StudyChoice.objects.using("studybank").bulk_create([
+                    StudyChoice(
+                        question=question,
+                        label=letter,
+                        text=choice_text,
+                        is_correct=(letter == item["correct"]),
+                    )
+                    for letter, choice_text in item["options"].items()
+                ])
+    return {"created_questions": created_questions, "created_topics": created_topics}
+
+
+
 def get_import_view(model_admin):
     @require_http_methods(["GET", "POST"])
     def view(request):
@@ -670,7 +719,8 @@ def get_import_view(model_admin):
                             # Partial sync for new questions only (additive)
                             sync_stats = sync_stage0_exams_from_resources(new_question_ids)
 
-                    msg = f"{created_questions} سؤال ثبت شد."
+                    study_sync = _sync_questions_to_study_bank(prepared)
+                    msg = f"{created_questions} سؤال در بانک آزمون ثبت شد؛ {study_sync['created_questions']} سؤال نیز در بانک مستقل مطالعه ذخیره شد."
                     if created_topics:
                         msg += f" {created_topics} مبحث جدید ایجاد شد."
                     if sync_stats.get("created_links"):
