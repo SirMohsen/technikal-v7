@@ -50,10 +50,15 @@ def build_auto_exam(track, kind, topic=None, chapter=""):
     if kind == "chapter":
         if topic is None or topic.pk not in allowed_ids or not str(chapter).strip():
             raise ValueError("مبحث یا شماره فصل انتخاب‌شده معتبر نیست.")
-        queryset = Question.objects.filter(
-            topic=topic, chapter_number__iexact=str(chapter).strip(),
-            topic__is_active=True, is_active=True,
+        normalized_chapter = _normalize_name(chapter)
+        chapter_questions = Question.objects.filter(
+            topic=topic, topic__is_active=True, is_active=True,
         ).order_by("pk")
+        matching_ids = [
+            question.pk for question in chapter_questions
+            if _normalize_name(question.chapter_number) == normalized_chapter
+        ]
+        queryset = Question.objects.filter(pk__in=matching_ids).order_by("pk")
         title_base = f"آزمون سرفصل {topic.title} - فصل {chapter}"
     elif kind == "topic":
         if topic is None or topic.pk not in allowed_ids:
