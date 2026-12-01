@@ -56,7 +56,8 @@ else:
 # Production can configure a separate MySQL database with STUDY_DB_ENGINE=mysql
 # and STUDY_MYSQL_* environment variables. Local development defaults to a
 # separate SQLite file, never the main default database.
-if os.getenv("STUDY_DB_ENGINE", "sqlite").lower() == "mysql":
+STUDY_DB_ENGINE = os.getenv("STUDY_DB_ENGINE", os.getenv("DB_ENGINE", "sqlite")).lower()
+if STUDY_DB_ENGINE == "mysql":
     DATABASES["studybank"] = {
         "ENGINE": "django.db.backends.mysql",
         "NAME": os.getenv("STUDY_MYSQL_DATABASE", "technikal_study"),
