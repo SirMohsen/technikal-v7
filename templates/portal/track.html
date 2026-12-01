@@ -124,9 +124,10 @@
                     <span>آزمون‌های این مرحله را به‌ترتیب انجام بده و برای ذخیره و پیگیری پیشرفتت وارد حساب کاربری شو.</span>
                 </div>
                 {% if user.is_authenticated %}
-                <a href="{% url 'dashboard' %}">داشبورد شخصی ←</a>
+                <a class="btn primary small" href="{% url 'studybank:topics' %}">ورود به مطالعه و تمرین ←</a>
                 {% else %}
-                <a class="btn primary small" href="{% url 'register' %}?next={% url 'track' track.code %}">برای شروع ثبت‌نام کنید ←</a>
+                <a class="btn primary small" href="{% url 'register' %}?next={% url 'studybank:topics' %}">برای شروع ثبت‌نام کنید ←</a>
+                <a class="btn outline small" href="{% url 'login' %}?next={% url 'studybank:topics' %}">ورود به حساب کاربری</a>
                 {% endif %}
             </div>
             {% elif item.stage.number == 2 %}
