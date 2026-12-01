@@ -1181,6 +1181,7 @@ def _attach_to_stage0_exams(track, question_ids):
             exam.duration_seconds = 90
             exam.duration_minutes = 2
             exam.save(update_fields=["duration_seconds", "duration_minutes"])
+    for exam in existing_exams:
         if not pending:
             break
         current_count = exam.exam_questions.count()
