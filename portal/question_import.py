@@ -387,11 +387,10 @@ def _validate(rows, default_track_code=None):
                 if topic:
                     if topic.pk not in existing_text_cache:
                         existing_text_cache[topic.pk] = {
-                            re.sub(r"\s+", " ", value).casefold()
-                            for value in Question.objects.filter(topic=topic).values_list("text", flat=True)
+                            re.sub(r"\s+", " ", value["text"]).casefold(): value["id"]
+                            for value in Question.objects.filter(topic=topic).values("id", "text")
                         }
-                    if normalized_text in existing_text_cache[topic.pk]:
-                        problems.append("این سؤال قبلاً در بانک سؤالات ثبت شده است.")
+                    existing_question_id = existing_text_cache[topic.pk].get(normalized_text)
             if problems:
                 errors.append(f"ردیف {row_number}: " + "؛ ".join(problems))
             else:
@@ -402,6 +401,7 @@ def _validate(rows, default_track_code=None):
                     "explanation": explanation, "source_title": source_title,
                     "source_year": year, "difficulty": difficulty, "tags": tags,
                     "options": options, "correct": correct,
+                    "existing_question_id": existing_question_id if topic else None,
                 })
         else:
             # Legacy workbook support is retained, but its track_code is ignored:
@@ -437,11 +437,10 @@ def _validate(rows, default_track_code=None):
                 if topic:
                     if topic.pk not in existing_text_cache:
                         existing_text_cache[topic.pk] = {
-                            re.sub(r"\s+", " ", value).casefold()
-                            for value in Question.objects.filter(topic=topic).values_list("text", flat=True)
+                            re.sub(r"\s+", " ", value["text"]).casefold(): value["id"]
+                            for value in Question.objects.filter(topic=topic).values("id", "text")
                         }
-                    if normalized_text in existing_text_cache[topic.pk]:
-                        problems.append("این سؤال قبلاً در بانک سؤالات ثبت شده است.")
+                    existing_question_id = existing_text_cache[topic.pk].get(normalized_text)
             try:
                 parsed_tags = _parse_tags(row.get("tags"))
             except (TypeError, ValueError) as exc:
@@ -458,6 +457,7 @@ def _validate(rows, default_track_code=None):
                     "source_title": _clean(row.get("source_title"))[:220],
                     "source_year": year, "difficulty": difficulty, "tags": parsed_tags,
                     "options": options, "correct": correct,
+                    "existing_question_id": existing_question_id if topic else None,
                 })
     return prepared, errors
 
@@ -570,20 +570,35 @@ def _sync_questions_to_study_bank(prepared):
                 topic.title = title
                 topic.save(using="studybank", update_fields=["title"])
 
-            question, was_created = StudyQuestion.objects.using("studybank").get_or_create(
-                topic=topic,
-                chapter_number=item.get("chapter", ""),
-                text=item["text"],
-                defaults={
-                    "section_number": item.get("section", ""),
-                    "explanation": item.get("explanation", ""),
-                    "source_title": item.get("source_title", ""),
-                    "source_year": item.get("source_year"),
-                    "difficulty": item.get("difficulty", "medium"),
-                    "tags": item.get("tags", []),
-                    "is_active": True,
-                },
-            )
+            question = StudyQuestion.objects.using("studybank").filter(
+                topic=topic, text=item["text"]
+            ).first()
+            was_created = question is None
+            if was_created:
+                question = StudyQuestion.objects.using("studybank").create(
+                    topic=topic,
+                    chapter_number=item.get("chapter", ""),
+                    section_number=item.get("section", ""),
+                    text=item["text"],
+                    explanation=item.get("explanation", ""),
+                    source_title=item.get("source_title", ""),
+                    source_year=item.get("source_year"),
+                    difficulty=item.get("difficulty", "medium"),
+                    tags=item.get("tags", []),
+                    is_active=True,
+                )
+            else:
+                changed_fields = []
+                for field, value in (
+                    ("chapter_number", item.get("chapter", "")),
+                    ("section_number", item.get("section", "")),
+                    ("explanation", item.get("explanation", "")),
+                ):
+                    if value and getattr(question, field) != value:
+                        setattr(question, field, value)
+                        changed_fields.append(field)
+                if changed_fields:
+                    question.save(using="studybank", update_fields=changed_fields)
             if was_created:
                 created_questions += 1
                 StudyChoice.objects.using("studybank").bulk_create([
@@ -635,6 +650,7 @@ def get_import_view(model_admin):
                         })
 
                     created_questions = 0
+                    updated_questions = 0
                     created_topics = 0
                     new_question_ids = []
                     # Questions always go to the neutral question-bank track.
@@ -691,21 +707,35 @@ def get_import_view(model_admin):
                                     if was_created:
                                         created_topics += 1
 
-                            question = Question.objects.create(
-                                topic=topic,
-                                chapter_number=item.get("chapter", ""),
-                                section_number=item.get("section", ""),
-                                text=item["text"],
-                                explanation=item["explanation"],
-                                source_title=item["source_title"],
-                                source_year=item["source_year"],
-                                difficulty=item["difficulty"],
-                                tags=item["tags"],
-                                is_active=True,
-                            )
-                            created_questions += 1
-                            new_question_ids.append(question.pk)
-                            Choice.objects.bulk_create([
+                            if item.get("existing_question_id"):
+                                question = Question.objects.get(pk=item["existing_question_id"])
+                                changed_fields = []
+                                for field, value in (
+                                    ("chapter_number", item.get("chapter", "")),
+                                    ("section_number", item.get("section", "")),
+                                    ("explanation", item.get("explanation", "")),
+                                ):
+                                    if value and getattr(question, field) != value:
+                                        setattr(question, field, value)
+                                        changed_fields.append(field)
+                                if changed_fields:
+                                    question.save(update_fields=changed_fields)
+                                updated_questions += 1
+                            else:
+                                question = Question.objects.create(
+                                    topic=topic,
+                                    chapter_number=item.get("chapter", ""),
+                                    section_number=item.get("section", ""),
+                                    text=item["text"],
+                                    explanation=item["explanation"],
+                                    source_title=item["source_title"],
+                                    source_year=item["source_year"],
+                                    difficulty=item["difficulty"],
+                                    tags=item["tags"],
+                                    is_active=True,
+                                )
+                                created_questions += 1
+                                Choice.objects.bulk_create([
                                 Choice(
                                     question=question,
                                     label=letter,
@@ -713,7 +743,8 @@ def get_import_view(model_admin):
                                     is_correct=(letter == item["correct"]),
                                 )
                                 for letter, choice_text in item["options"].items()
-                            ])
+                                ])
+                            new_question_ids.append(question.pk)
 
                         # Auto-assign to execution / supervision / stage-0
                         # based on ExamTopicResource (topic_name match).
@@ -729,7 +760,7 @@ def get_import_view(model_admin):
                         # The default exam bank has already committed. Report the
                         # separate database failure clearly without implying rollback.
                         study_sync_message = " هشدار: ذخیره در بانک مستقل مطالعه انجام نشد؛ اتصال دیتابیس دوم و اجرای migrate --database=studybank را بررسی کنید."
-                    msg = f"{created_questions} سؤال در بانک آزمون ثبت شد." + study_sync_message
+                    msg = f"{created_questions} سؤال جدید ثبت شد و {updated_questions} سؤال موجود به‌روزرسانی شد." + study_sync_message
                     if created_topics:
                         msg += f" {created_topics} مبحث جدید ایجاد شد."
                     if sync_stats.get("created_links"):
