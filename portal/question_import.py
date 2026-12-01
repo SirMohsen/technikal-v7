@@ -692,6 +692,8 @@ def get_import_view(model_admin):
 
                             question = Question.objects.create(
                                 topic=topic,
+                                chapter_number=item.get("chapter", ""),
+                                section_number=item.get("section", ""),
                                 text=item["text"],
                                 explanation=item["explanation"],
                                 source_title=item["source_title"],
