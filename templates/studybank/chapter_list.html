@@ -1,0 +1,13 @@
+{% extends "portal/base.html" %}
+{% block title %}فصل‌های {{ topic.title }} | تکنیکال{% endblock %}
+{% block content %}
+<main class="wrap inner pathway-page">
+    <div class="crumb"><a href="{% url 'studybank:topics' %}">مطالعه و تمرین</a> / {{ topic.title }}</div>
+    <section class="track-hero pathway-hero"><span class="eyebrow">مرحله اول</span><h1>{{ topic.title }}</h1><p>فصل موردنظر را برای مشاهده سؤالات انتخاب کن.</p></section>
+    <div class="stage-list">
+        {% for chapter in chapters %}
+        <article class="path-exam"><div class="path-exam-copy"><h3>فصل {{ chapter }}</h3></div><a class="btn primary small" href="{% url 'studybank:practice' topic.id chapter %}">شروع تمرین ←</a></article>
+        {% empty %}<div class="stage-empty">برای این مبحث هنوز فصل فعالی ثبت نشده است.</div>{% endfor %}
+    </div>
+</main>
+{% endblock %}
