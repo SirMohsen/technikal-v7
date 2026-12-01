@@ -349,6 +349,7 @@ def _validate(rows, default_track_code=None):
 
     for row_number, row, fmt in rows:
         problems = []
+        existing_question_id = None
         if fmt == "persian":
             topic_id = _clean(row.get("topic_id"))
             topic_name = _clean(row.get("topic_name"))
