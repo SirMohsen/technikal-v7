@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import *
+from .auto_exam_builder import build_auto_exam, eligible_bank_topics
 
 
 def home(request):
@@ -165,8 +166,10 @@ def track(request, track_code):
         weakness_topics = [x["topic"].title for x in sorted(topic_insights, key=lambda x: x["score"])[:3] if
                            x["score"] < 80]
 
+    builder_topics = eligible_bank_topics(item)
     return render(request, "portal/track.html", {
         "track": item,
+        "builder_topics": builder_topics,
         "stage_cards": stage_cards,
         "legacy_exams": legacy,
         "total_exams": total,
@@ -176,6 +179,30 @@ def track(request, track_code):
         "strength_topics": strength_topics,
         "weakness_topics": weakness_topics,
     })
+
+
+@login_required
+@require_POST
+def build_auto_exam_view(request, track_code, kind):
+    track = get_object_or_404(ExamTrack, code=track_code, is_active=True)
+    topic = None
+    topic_id = request.POST.get("topic_id")
+    chapter = request.POST.get("chapter_number", "").strip()
+    if topic_id:
+        topic = Topic.objects.filter(
+            pk=topic_id, track__code="question-bank", is_active=True
+        ).first()
+    try:
+        exam = build_auto_exam(track, kind, topic=topic, chapter=chapter)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"«{exam.title}» با {exam.question_limit} سؤال به‌صورت خودکار ساخته شد. برای شروع، کارت آزمون را در همین صفحه انتخاب کن.",
+        )
+    return redirect("track", track_code=track.code)
+
 
 #چسباندن آزمون‌های مهمان به حساب کاربر
 #وقتی کسی بدون حساب آزمون می‌دهد، بعد از ثبت‌نام یا ورود، این تابع تلاش‌های قبلی‌اش را به حسابش وصل می‌کند.
