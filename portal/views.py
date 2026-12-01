@@ -304,12 +304,14 @@ def dashboard(request):
     )
     for ans in answer_qs:
         topic = ans.question.topic
-        key = topic.pk
+        chapter = ans.question.chapter_number or "—"
+        section = ans.question.section_number or "—"
+        key = (topic.pk, chapter, section)
         if key not in topic_stats:
             topic_stats[key] = {
                 "title": topic.title,
-                "chapter": ans.question.chapter_number or "—",
-                "section": ans.question.section_number or "—",
+                "chapter": chapter,
+                "section": section,
                 "external_id": topic.external_id or "—",
                 "correct": 0,
                 "wrong": 0,
